@@ -322,14 +322,14 @@ local function upgradeBarbell()
 	if F("AutoKick") and not inStrip() then toStrip() end
 end
 
+Hub.Stats.Taps = 0
 if Econ:FindFirstChild("TrainBoost") then
-	conn(Econ.TrainBoost.OnClientEvent:Connect(function(...)
+	conn(Econ.TrainBoost.OnClientEvent:Connect(function(kind, id)
 		if not (Hub.Running and F("AutoBoostTap")) then return end
-		local a = { ... }
-		local id = a[2] ~= nil and a[2] or a[1]
-		if typeof(id) == "string" and id == "tap" then id = a[2] end
-		Hub.LastBoost = a
-		pcall(function() Econ.TrainBoost:FireServer("tap", id) end)
+		if kind == "spawn" and type(id) == "number" then
+			Hub.Stats.Taps += 1
+			pcall(function() Econ.TrainBoost:FireServer("tap", id) end)
+		end
 	end))
 end
 
@@ -478,7 +478,7 @@ sg:CreateLabel({ Text = "", Update = function()
 end })
 sg:CreateLabel({ Text = "", Update = function()
 	local mins = math.max((os.clock() - Hub.Stats.T0) / 60, 0.01)
-	return ("Kicks %d (%d perfect) | %.1f kicks/min | Sold %d"):format(Hub.Stats.Kicks, Hub.Stats.Perfect, Hub.Stats.Kicks / mins, Hub.Stats.Sold)
+	return ("Kicks %d (%d perfect) | %.1f kicks/min | Sold %d | Boost taps %d"):format(Hub.Stats.Kicks, Hub.Stats.Perfect, Hub.Stats.Kicks / mins, Hub.Stats.Sold, Hub.Stats.Taps)
 end })
 sg:CreateLabel({ Text = "", Update = function()
 	local k = Hub.LastKick
