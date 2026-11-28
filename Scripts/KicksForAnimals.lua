@@ -55,7 +55,15 @@ local Window = Library:CreateVoidHubWindow({
 	Home = { Welcome = "Kicks For Animals" },
 })
 Hub.Window = Window
-local function F(flag) local f = Window.Flags[flag] return f and f.Value end
+local function F(flag)
+	local f = Window.Flags[flag]
+	if not f then return nil end
+	if f.Value ~= nil then return f.Value end
+	if f.Get then
+		local ok, g = pcall(f.Get, f)
+		if ok then if type(g) == "table" then return g[1] end return g end
+	end
+end
 
 Config.InKickZone = function(...)
 	if Hub.Running and F("AutoKick") then return false end
