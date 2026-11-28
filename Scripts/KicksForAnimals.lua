@@ -267,15 +267,29 @@ local function holdPrompt(p, t)
 	task.wait(t or (p.HoldDuration + 0.2))
 	pcall(function() p:InputHoldEnd() end)
 end
+local PPS = game:GetService("ProximityPromptService")
 local function trainStep()
 	local a = stationAnchor()
 	if not a then return false end
 	local r = root()
-	if r and (r.Position - a.Position).Magnitude > 8 then walkTo(a.Position + Vector3.new(0, -1, 0), 4) end
+	if r then
+		local d = (r.Position - a.Position).Magnitude
+		if d > 7 or d < 1.5 then walkTo(a.Position + Vector3.new(-3, -1.5, 1), 2) end
+	end
 	local c = char()
 	if c and c:GetAttribute("Squatting") ~= true then
-		for _, p in ipairs(a:GetChildren()) do
-			if p:IsA("ProximityPrompt") and p.ActionText == "Squat" then holdPrompt(p) break end
+		local sp = a:FindFirstChild("SquatPrompt")
+		if sp then
+			sp.Style = Enum.ProximityPromptStyle.Custom
+			sp.Enabled = false
+			task.wait(0.2)
+			sp.Enabled = true
+			local shown = false
+			local cn = PPS.PromptShown:Connect(function(p) if p == sp then shown = true end end)
+			local t0 = os.clock()
+			while not shown and os.clock() - t0 < 4 do task.wait(0.1) end
+			cn:Disconnect()
+			if shown then holdPrompt(sp, sp.HoldDuration + 0.3) task.wait(0.5) end
 		end
 	end
 	return true
@@ -315,7 +329,10 @@ task.spawn(function()
 	while Hub.Running do
 		local ok, err = pcall(function()
 			local mode = F("FarmMode") or "Kick"
-			if mode == "Balanced" then mode = (math.floor(os.clock() / 120) % 2 == 0) and "Kick" or "Train" end
+			if mode == "Balanced" then
+				local tm, km = (F("TrainMin") or 3) * 60, (F("KickMin") or 2) * 60
+				mode = (os.clock() % (tm + km)) < tm and "Train" or "Kick"
+			end
 			if mode == "Train" and F("AutoTrain") then
 				trainStep()
 				task.wait(1)
@@ -401,6 +418,8 @@ local TrainSub = Farm:CreateSubTab({ Name = "Train", Icon = "dumbbell" })
 local kg = KickSub:CreateGroupbox({ Name = "Auto Kick", Side = "Left", Icon = "target" })
 kg:CreateToggle({ Name = "Auto Kick (100% Perfect)", Desc = "Stands on the kick strip and releases at needle 0 every kick", Flag = "AutoKick", CurrentValue = false })
 kg:CreateDropdown({ Name = "Farm Mode", Options = { "Kick", "Train", "Balanced" }, CurrentOption = "Kick", Flag = "FarmMode" })
+kg:CreateSlider({ Name = "Balanced: Train Minutes", Range = { 1, 20 }, Increment = 1, CurrentValue = 3, Flag = "TrainMin" })
+kg:CreateSlider({ Name = "Balanced: Kick Minutes", Range = { 1, 20 }, Increment = 1, CurrentValue = 2, Flag = "KickMin" })
 kg:CreateSlider({ Name = "Egg Taps", Range = { 0, 98 }, Increment = 1, CurrentValue = 98, Flag = "EggTaps" })
 kg:CreateToggle({ Name = "Auto Lucky Throw (x100 luck)", Flag = "AutoLucky", CurrentValue = false })
 kg:CreateSlider({ Name = "Lucky Throw Min Kick Power", Desc = "Save Lucky Throws for stronger kicks", Range = { 150, 2392 }, Increment = 10, CurrentValue = 150, Flag = "LuckyMinPower" })
