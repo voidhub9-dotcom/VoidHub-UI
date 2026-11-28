@@ -209,8 +209,8 @@ local function organizePets()
 			end
 		end
 		if #ids > 0 then
-			local ok, a, b2 = pcall(function() return Econ.SellPets:InvokeServer(ids) end)
-			if ok and a == true then sold = b2 or #ids total = b2 or 0 end
+			local ok, a, b2, b3 = pcall(function() return Econ.SellPets:InvokeServer(ids) end)
+			if ok and a == true then sold = tonumber(b3) or #ids total = tonumber(b2) or 0 end
 		end
 	end
 	return swapped, sold, total
@@ -376,7 +376,7 @@ function Hub.sellNow()
 		sw, sold, total = organizePets()
 		if keep and not inStrip() then walkTo(keep, 4) end
 	end
-	if sold and sold > 0 then Hub.Stats.Sold += sold log(("sold %d pets for %d, placed/swapped %d"):format(sold, total, sw)) end
+	if sold and sold > 0 then Hub.Stats.Sold += sold log(("sold %d pets for %s, placed/swapped %s"):format(sold, tostring(total), tostring(sw))) end
 	return sold, total
 end
 
