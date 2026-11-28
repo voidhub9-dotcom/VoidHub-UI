@@ -246,6 +246,29 @@ local function indexStep()
 		if ok and r == true then log("index claimed: " .. b) end
 	end
 end
+local function indexUnlockAll()
+	if not IndexR then return end
+	local ok, Rolls = pcall(require, RS.SKFA_Kick.Rolls)
+	if not ok or not Rolls or not Rolls.Tiers then log("index unlock: no Rolls") return end
+	local count = 0
+	for biome, tiers in pairs(Rolls.Tiers) do
+		for _, petData in pairs(tiers) do
+			if type(petData) == "table" and petData.Name then
+				local key = biome .. "/" .. petData.Name:gsub(" ", "")
+				pcall(function() IndexR.Seen:FireServer(key) end)
+				count += 1
+				task.wait(0.03)
+			end
+		end
+	end
+	task.wait(0.5)
+	local claimed = 0
+	for _, b in ipairs(Biomes) do
+		local ok2, r = pcall(function() return IndexR.Claim:InvokeServer(b) end)
+		if ok2 and r == true then claimed += 1 end
+	end
+	log(("index: marked %d pets, claimed %d biomes"):format(count, claimed))
+end
 local function itemsStep()
 	if not ItemsR or not ItemsConfig or not F("AutoItems") or os.clock() - lastItems < 20 then return end
 	lastItems = os.clock()
@@ -458,6 +481,7 @@ rb:CreateButton({ Name = "Use Luck Potion", Callback = function() act(function()
 rb:CreateButton({ Name = "Use Money Potion", Callback = function() act(function() local ok, r = pcall(function() return ShopR.UsePotion:InvokeServer("Money") end) return ok and (type(r) == "table" and r.ok and "money potion used" or "none left") or "failed" end) end })
 rb:CreateButton({ Name = "Toggle Lucky Throw", Callback = function() act(function() local ok, r = pcall(function() return K:InvokeServer("Lucky") end) return ok and type(r) == "table" and ("lucky equipped: " .. tostring(r.Lucky)) or "failed" end) end })
 rb:CreateButton({ Name = "Claim All Index Rewards", Callback = function() act(function() lastIndex = 0 indexStep() return "index checked" end) end })
+rb:CreateButton({ Name = "Unlock All Index Pets", Desc = "Marks every pet as seen and claims all biome bonuses", Callback = function() act(function() indexUnlockAll() return "done" end) end })
 
 local Tel = Window:CreateTab({ Name = "Teleport", Desc = "Hop around the lobby", Icon = "map-pin" })
 local tt = Tel:CreateGroupbox({ Name = "Lobby", Side = "Left", Icon = "map" })
@@ -494,7 +518,7 @@ function Hub.Unload()
 	getgenv().VoidHubKFA = nil
 end
 
-Hub.kickOnce, Hub.organizePets, Hub.walkTo, Hub.toStrip, Hub.trainStep, Hub.upgradeBarbell, Hub.dailyStep, Hub.itemsStep, Hub.indexStep = kickOnce, organizePets, walkTo, toStrip, trainStep, upgradeBarbell, dailyStep, itemsStep, indexStep
+Hub.kickOnce, Hub.organizePets, Hub.walkTo, Hub.toStrip, Hub.trainStep, Hub.upgradeBarbell, Hub.dailyStep, Hub.itemsStep, Hub.indexStep, Hub.indexUnlockAll = kickOnce, organizePets, walkTo, toStrip, trainStep, upgradeBarbell, dailyStep, itemsStep, indexStep, indexUnlockAll
 Hub.resetTimers = function() lastDaily, lastIndex, lastItems = 0, 0, 0 end
 Window:LoadAutoload()
 return Hub
