@@ -281,24 +281,23 @@ local function trainStep()
 	return true
 end
 local function upgradeBarbell()
-	local a = stationAnchor()
-	if not a then return end
+	local base = myBase()
+	local st = base and base:FindFirstChild("SquatStation")
+	local sign = st and st:FindFirstChild("UpgradeSign")
+	local cd = sign and sign:FindFirstChildWhichIsA("ClickDetector", true)
+	if not cd then return end
 	local lvl = LP:GetAttribute("Barbell") or 0
 	local cost = BarbellCost[lvl + 1]
 	if not cost or money() < cost then return end
-	local interact
-	for _, p in ipairs(a:GetChildren()) do
-		if p:IsA("ProximityPrompt") and p.ActionText ~= "Squat" then interact = p break end
-	end
-	if not interact then return end
 	local r = root()
-	local back = r and r.Position
-	if r and (r.Position - a.Position).Magnitude > interact.MaxActivationDistance - 2 then walkTo(a.Position - Vector3.new(0, 1, 0), 4) end
-	holdPrompt(interact, 0.3)
-	task.wait(0.6)
+	if r and (sign:GetPivot().Position - r.Position).Magnitude > cd.MaxActivationDistance - 3 then
+		walkTo(sign:GetPivot().Position - Vector3.new(0, 0, 0) + Vector3.new(0, 1, 6), 5)
+	end
+	pcall(fireclickdetector, cd)
+	task.wait(0.8)
 	local now = LP:GetAttribute("Barbell") or 0
 	log(now > lvl and ("barbell upgraded to level " .. now) or ("barbell upgrade did nothing at level " .. lvl))
-	if back and F("AutoKick") and not inStrip() then toStrip() end
+	if F("AutoKick") and not inStrip() then toStrip() end
 end
 
 if Econ:FindFirstChild("TrainBoost") then
