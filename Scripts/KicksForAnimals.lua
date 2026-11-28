@@ -96,17 +96,23 @@ end
 
 local function perfectStop(b)
 	local now = workspace:GetServerTimeNow()
-	local bestDt, bestX
-	for dt = 0.12, 2.4, 0.002 do
+	local startDt, endDt
+	for dt = 0.1, 2.5, 0.002 do
 		local x = Config.Needle(now + dt, b.T0, b.Phase0)
-		if Config.Rating(x) == 1 and (not bestX or math.abs(x) < math.abs(bestX)) then bestDt, bestX = dt, x end
+		if Config.Rating(x) == 1 then
+			if not startDt then startDt = dt end
+			endDt = dt
+		elseif startDt then
+			break
+		end
 	end
-	return now + (bestDt or 0.5)
+	if not startDt then return now + 0.5 end
+	return now + (startDt + endDt) / 2
 end
 
 local lastKick = 0
 local function kickOnce()
-	if F("AutoLucky") and (LP:GetAttribute("SKFA_LuckyThrows") or 0) > 0 and not LP:GetAttribute("SKFA_LuckyEquipped") then
+	if F("AutoLucky") and (LP:GetAttribute("SKFA_LuckyThrows") or 0) > 0 and not LP:GetAttribute("SKFA_LuckyEquipped") and (LP:GetAttribute("KickPower") or 0) >= (F("LuckyMinPower") or 0) then
 		pcall(function() K:InvokeServer("Lucky") end)
 	end
 	local ok, b = pcall(function() return K:InvokeServer("Begin") end)
@@ -125,6 +131,7 @@ local function kickOnce()
 	if rel.Rating == 1 then Hub.Stats.Perfect += 1 end
 	local pick, crack
 	pcall(function() pick = K:InvokeServer("Pick", { Egg = 1 }) end)
+	Hub.LastPick = pick
 	pcall(function() crack = K:InvokeServer("Crack", { Taps = F("EggTaps") or 98 }) end)
 	pcall(function() K:InvokeServer("Return") end)
 	pcall(function() K:InvokeServer("Done") end)
@@ -279,9 +286,19 @@ local function upgradeBarbell()
 	local lvl = LP:GetAttribute("Barbell") or 0
 	local cost = BarbellCost[lvl + 1]
 	if not cost or money() < cost then return end
+	local interact
 	for _, p in ipairs(a:GetChildren()) do
-		if p:IsA("ProximityPrompt") and p.ActionText ~= "Squat" then holdPrompt(p, 0.3) log("barbell upgrade tried at level " .. lvl) break end
+		if p:IsA("ProximityPrompt") and p.ActionText ~= "Squat" then interact = p break end
 	end
+	if not interact then return end
+	local r = root()
+	local back = r and r.Position
+	if r and (r.Position - a.Position).Magnitude > interact.MaxActivationDistance - 2 then walkTo(a.Position - Vector3.new(0, 1, 0), 4) end
+	holdPrompt(interact, 0.3)
+	task.wait(0.6)
+	local now = LP:GetAttribute("Barbell") or 0
+	log(now > lvl and ("barbell upgraded to level " .. now) or ("barbell upgrade did nothing at level " .. lvl))
+	if back and F("AutoKick") and not inStrip() then toStrip() end
 end
 
 if Econ:FindFirstChild("TrainBoost") then
@@ -387,6 +404,7 @@ kg:CreateToggle({ Name = "Auto Kick (100% Perfect)", Desc = "Stands on the kick 
 kg:CreateDropdown({ Name = "Farm Mode", Options = { "Kick", "Train", "Balanced" }, CurrentOption = "Kick", Flag = "FarmMode" })
 kg:CreateSlider({ Name = "Egg Taps", Range = { 0, 98 }, Increment = 1, CurrentValue = 98, Flag = "EggTaps" })
 kg:CreateToggle({ Name = "Auto Lucky Throw (x100 luck)", Flag = "AutoLucky", CurrentValue = false })
+kg:CreateSlider({ Name = "Lucky Throw Min Kick Power", Desc = "Save Lucky Throws for stronger kicks", Range = { 150, 2392 }, Increment = 10, CurrentValue = 150, Flag = "LuckyMinPower" })
 kg:CreateButton({ Name = "Go To Kick Strip", Icon = "navigation", Callback = function() act(function() return toStrip() and "on strip" or "failed" end) end })
 local kr = KickSub:CreateGroupbox({ Name = "Pets", Side = "Right", Icon = "paw-print" })
 kr:CreateToggle({ Name = "Auto Sell Pets", Flag = "AutoSell", CurrentValue = true })
