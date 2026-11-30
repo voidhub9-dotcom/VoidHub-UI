@@ -561,7 +561,7 @@ end
 local function recycleGolems()
 	local basket, n = buildGolemBasket()
 	if n == 0 then return false, "No golems match" end
-	local ok, err = pcall(function() invoke("GolemService", "RecycleMany", basket):await() end)
+	local ok, err = pcall(function() Knit.GetService("GolemService"):RecycleMany(basket):await() end)
 	if not ok then return false, tostring(err) end
 	return true, ("Recycled %d golems"):format(n)
 end
@@ -829,9 +829,36 @@ local function staffInServer()
 end
 
 -- ============================================================ Mastery
-local MasteryStatic = pcall(function()
+local MasteryStatic
+pcall(function()
 	MasteryStatic = require(RS.Shared.Data:FindFirstChild("WeaponMastery") or RS.Shared.Data:FindFirstChild("Mastery"))
-end) and MasteryStatic or nil
+end)
+local function masteryScrollCount(name)
+	local d = Data() if not d then return 0 end
+	local misc = d.Inventory and d.Inventory.Misc or {}
+	for _, item in pairs(misc) do
+		if type(item) == "table" and item.Name == name then return item.Quantity or 0 end
+	end
+	return 0
+end
+local function equippedMasteryType()
+	local d = Data() if not d then return nil end
+	local eq = d.Equipped and d.Equipped.Weapon if not eq then return nil end
+	local it = ItemTypes()
+	local td = it[eq.Type]
+	return td and td[2]
+end
+local function masteryTypeList(all)
+	local d = Data() if not d then return {} end
+	local mastery = d.WeaponMastery if not mastery then return {} end
+	if not all then
+		local t = equippedMasteryType()
+		return t and { t } or {}
+	end
+	local types = {}
+	for typeName in pairs(mastery.Types) do table.insert(types, typeName) end
+	return types
+end
 local function claimMasteryMilestones()
 	local d = Data() if not d then return end
 	local mastery = d.WeaponMastery if not mastery then return end
@@ -850,16 +877,38 @@ local function claimMasteryMilestones()
 		end
 	end
 end
-local function useDoubleXPScroll()
-	local d = Data() if not d then return end
-	local mastery = d.WeaponMastery if not mastery then return end
+local function useMasteryScrolls()
+	if masteryScrollCount("MasteryScroll") == 0 then return end
 	local MSvc = Knit.GetService("MasteryService")
-	local scrolls = d.Inventory and d.Inventory.Scrolls or {}
-	for _, scroll in ipairs(scrolls) do
-		if scroll.Type == "Double" or tostring(scroll.Type):find("Double") then
-			pcall(function() MSvc:UseDouble(scroll.Id or scroll.GUID):await() end)
-			task.wait(0.3)
-		end
+	local all = F("ScrollWeapon") ~= "Equipped"
+	for _, typeName in ipairs(masteryTypeList(all)) do
+		if masteryScrollCount("MasteryScroll") == 0 then break end
+		pcall(function() MSvc:UseScroll(typeName):await() end)
+		task.wait(0.3)
+	end
+end
+local function useDoubleXPScroll()
+	if masteryScrollCount("MasteryDoubleScroll") == 0 then return end
+	local MSvc = Knit.GetService("MasteryService")
+	local all = F("ScrollWeapon") ~= "Equipped"
+	for _, typeName in ipairs(masteryTypeList(all)) do
+		if masteryScrollCount("MasteryDoubleScroll") == 0 then break end
+		pcall(function() MSvc:UseDouble(typeName):await() end)
+		task.wait(0.3)
+	end
+end
+local function upgradeMasterySkills()
+	local d = Data() if not d then return end
+	if F("KeepMasteryGold") then
+		local limit = F("MasteryGoldLimit") or 100000
+		if (d.Gold or 0) <= limit then return end
+	end
+	local MSvc = Knit.GetService("MasteryService")
+	local skillType = F("MasterySkillType") or "Passive"
+	local all = F("ScrollWeapon") ~= "Equipped"
+	for _, typeName in ipairs(masteryTypeList(all)) do
+		pcall(function() MSvc:UpgradeSkill(typeName, skillType):await() end)
+		task.wait(0.3)
 	end
 end
 
@@ -1123,6 +1172,9 @@ local function brain()
 				if n >= 1 then pcall(recycleGolems) return end
 			end
 			if F("AutoClaimMastery") then pcall(claimMasteryMilestones) end
+			if F("AutoUseDouble") then pcall(useDoubleXPScroll) end
+			if F("AutoUseScrolls") then pcall(useMasteryScrolls) end
+			if F("AutoUpgradeSkills") then pcall(upgradeMasterySkills) end
 			if F("AutoForge") and recipeReady() then local _, msg = forgeOnce() Hub.LastForge = msg return end
 			if F("AbyssCollect") and Hub.DropQueue and #Hub.DropQueue > 0 then
 				local pos = table.remove(Hub.DropQueue, 1)
@@ -1483,7 +1535,7 @@ Flags = Window.Flags
 Hub.Window = Window
 local function notify(title, content, kind) Window:Notify({ Title = title, Content = content, Type = kind, Duration = 4 }) end
 
-local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop", "AutoBreakMold", "AutoClaimMastery", "AutoRecycleGolems" }
+local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop", "AutoBreakMold", "AutoClaimMastery", "AutoUseDouble", "AutoUseScrolls", "AutoUpgradeSkills", "AutoRecycleGolems" }
 
 -- Farm tab ------------------------------------------------------------
 local Farm = Window:CreateTab({ Name = "Farm", Desc = "Mining, combat, forge, selling, potions", Icon = "pickaxe" })
@@ -1566,6 +1618,7 @@ SkillBox:CreateButton({ Name = "Use Z skill now", Callback = function() task.spa
 SkillBox:CreateButton({ Name = "Use X skill now", Callback = function() task.spawn(function() pcall(function() local W = Knit.GetService("WeaponSkillService") W:Begin("B"):await() W:Release("B"):await() end) end) end })
 
 local MasteryBox = CombatPage:CreateGroupbox({ Name = "Weapon mastery", Side = "Right", Icon = "star" })
+MasteryBox:CreateDropdown({ Name = "Scroll weapon", Options = { "Equipped", "Any Type" }, CurrentOption = "Equipped", AllowNone = false, Flag = "ScrollWeapon" })
 MasteryBox:CreateToggle({ Name = "Auto claim milestones", Flag = "AutoClaimMastery", CurrentValue = false })
 MasteryBox:CreateButton({ Name = "Claim all milestones now", Style = "Primary", Callback = function()
 	task.spawn(function()
@@ -1573,26 +1626,44 @@ MasteryBox:CreateButton({ Name = "Claim all milestones now", Style = "Primary", 
 		notify("Mastery", "Milestones claimed", "Success")
 	end)
 end })
+MasteryBox:CreateToggle({ Name = "Auto use mastery scrolls", Flag = "AutoUseScrolls", CurrentValue = false })
+MasteryBox:CreateButton({ Name = "Use mastery scrolls now", Callback = function()
+	task.spawn(function()
+		useMasteryScrolls()
+		notify("Mastery", "Mastery scrolls used", "Success")
+	end)
+end })
+MasteryBox:CreateToggle({ Name = "Auto double XP scroll", Flag = "AutoUseDouble", CurrentValue = false })
 MasteryBox:CreateButton({ Name = "Use double XP scrolls now", Callback = function()
 	task.spawn(function()
 		useDoubleXPScroll()
 		notify("Mastery", "Double XP scrolls used", "Success")
 	end)
 end })
-MasteryBox:CreateStatusList({ Name = "Mastery XP", MaxRows = 6, EmptyText = "No mastery data", Update = function()
+MasteryBox:CreateToggle({ Name = "Auto upgrade weapon skills", Flag = "AutoUpgradeSkills", CurrentValue = false })
+MasteryBox:CreateDropdown({ Name = "Skill upgrade type", Options = { "Passive", "Cooldown", "Special" }, CurrentOption = "Passive", AllowNone = false, Flag = "MasterySkillType" })
+MasteryBox:CreateToggle({ Name = "Keep gold limit", Flag = "KeepMasteryGold", CurrentValue = false })
+MasteryBox:CreateSlider({ Name = "Gold limit", Range = { 0, 10000000 }, Increment = 10000, CurrentValue = 100000, Flag = "MasteryGoldLimit" })
+MasteryBox:CreateStatusList({ Name = "Mastery status", MaxRows = 6, EmptyText = "No mastery data", Update = function()
 	local rows, d = {}, Data()
 	local md = d and d.WeaponMastery
 	if not md or not md.Types then return rows end
 	local thresholds = MasteryStatic and MasteryStatic.Thresholds or {}
+	local rankFromXP = MasteryStatic and MasteryStatic.RankFromXP
 	for typeName, typeData in pairs(md.Types) do
 		local xp = typeData.XP or 0
 		local claimed = typeData.Claimed or 0
 		local maxClaim = 0
 		for i, t in ipairs(thresholds) do if xp >= t then maxClaim = i end end
 		local unclaimed = maxClaim - claimed
-		table.insert(rows, { Text = typeName, Value = ("XP:%d +%d"):format(xp, unclaimed) })
+		local rank = "-"
+		if rankFromXP then local ok, r = pcall(rankFromXP, xp) if ok then rank = tostring(r) end end
+		table.insert(rows, { Text = typeName, Value = ("Rank %s XP:%d +%d"):format(tostring(rank), xp, unclaimed) })
 	end
 	table.sort(rows, function(a,b) return a.Text < b.Text end)
+	local scrolls = masteryScrollCount("MasteryScroll")
+	local doubles = masteryScrollCount("MasteryDoubleScroll")
+	table.insert(rows, { Text = "Scrolls", Value = ("%d scroll / %d 2x"):format(scrolls, doubles) })
 	return rows
 end })
 
