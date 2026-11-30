@@ -719,7 +719,7 @@ local function forgeOnce()
 			end
 			if mold then
 				local cd = mold:FindFirstChild("ClickDetector")
-				if cd then for _ = 1, 3 do pcall(firesignal, cd.MouseClick, LP) task.wait(0.35) end end
+				if cd then for _ = 1, 3 do pcall(fireclickdetector, cd) task.wait(0.35) end end
 			end
 			clicked = true
 			task.wait(0.5)
@@ -2116,7 +2116,7 @@ conn(workspace.Debris.ChildAdded:Connect(function(v)
 	if not cd then return end
 	for _ = 1, 3 do
 		if not v.Parent then break end
-		pcall(firesignal, cd.MouseClick, LP)
+		pcall(fireclickdetector, cd)
 		task.wait(0.35)
 	end
 end))
