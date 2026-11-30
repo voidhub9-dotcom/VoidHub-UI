@@ -2109,16 +2109,22 @@ task.spawn(function()
 	end
 end)
 conn(workspace.Debris.ChildAdded:Connect(function(v)
-	if not F("AutoBreakMold") then return end
-	task.wait(0.05)
-	if not v:IsA("Model") then return end
-	local cd = v:FindFirstChild("ClickDetector")
-	if not cd then return end
-	for _ = 1, 3 do
-		if not v.Parent then break end
-		pcall(fireclickdetector, cd)
-		task.wait(0.35)
-	end
+	task.spawn(function()
+		setthreadidentity(8)
+		if not F("AutoBreakMold") then return end
+		if not v:IsA("Model") then return end
+		local cd, t1 = nil, tick()
+		while not cd and tick() - t1 < 2 do
+			cd = v:FindFirstChild("ClickDetector")
+			if not cd then task.wait(0.05) end
+		end
+		if not cd then return end
+		for _ = 1, 3 do
+			if not v.Parent then break end
+			pcall(fireclickdetector, cd)
+			task.wait(0.35)
+		end
+	end)
 end))
 task.spawn(function()
 	while Hub.Running do
