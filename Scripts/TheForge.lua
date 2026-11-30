@@ -1910,7 +1910,7 @@ do
 
 	local RSBox = RaidPage:CreateGroupbox({ Name = "Raid shop", Side = "Right", Icon = "store" })
 	RSBox:CreateButton({ Name = "Reveal all items", Style = "Primary", Callback = function()
-		task.spawn(function() raidShopReveal() elog("Raid shop: revealed all") end)
+		task.spawn(function() raidShopRevealAll() elog("Raid shop: revealed all") end)
 	end })
 	RSBox:CreateButton({ Name = "Buy all items", Callback = function()
 		task.spawn(function() local n = raidShopBuyAll() elog("Raid shop: bought " .. tostring(n or 0) .. " items") end)
