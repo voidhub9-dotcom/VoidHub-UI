@@ -724,6 +724,18 @@ local function forgeOnce()
 			clicked = true
 			task.wait(0.5)
 		end
+		if FC.Sequence == "Water" and F("ForgeType") == "Golem" then
+			local forgeGui = LP.PlayerGui:FindFirstChild("Forge")
+			local hmGui = forgeGui and forgeGui:FindFirstChild("HammerMinigame")
+			if hmGui then
+				local btn, t1 = nil, tick()
+				while not btn and tick() - t1 < 5 and FC.Sequence == "Water" do
+					btn = hmGui:FindFirstChild("Frame")
+					if not btn then task.wait(0.1) end
+				end
+				if btn then pcall(firesignal, btn.MouseButton1Click) task.wait(0.2) end
+			end
+		end
 		if FC.Sequence == "Showcase" then task.wait(F("ForgeType") == "Golem" and 4 or 2.5) break end
 		if FC.Sequence == "OreSelect" and tick() - t0 > 15 then break end
 		if Hub.ForgeCancel then break end
