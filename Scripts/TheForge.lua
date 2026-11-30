@@ -833,6 +833,8 @@ local MasteryStatic
 pcall(function()
 	MasteryStatic = require(RS.Shared.Data:FindFirstChild("WeaponMastery") or RS.Shared.Data:FindFirstChild("Mastery"))
 end)
+local WeaponSkills
+pcall(function() WeaponSkills = require(RS.Shared.Data.WeaponSkills) end)
 local function masteryScrollCount(name)
 	local d = Data() if not d then return 0 end
 	local misc = d.Inventory and d.Inventory.Misc or {}
@@ -883,19 +885,14 @@ local function useMasteryScrolls()
 	local all = F("ScrollWeapon") ~= "Equipped"
 	for _, typeName in ipairs(masteryTypeList(all)) do
 		if masteryScrollCount("MasteryScroll") == 0 then break end
-		pcall(function() MSvc:UseScroll(typeName):await() end)
+		pcall(function() MSvc:UseScroll(typeName, 1):await() end)
 		task.wait(0.3)
 	end
 end
 local function useDoubleXPScroll()
 	if masteryScrollCount("MasteryDoubleScroll") == 0 then return end
 	local MSvc = Knit.GetService("MasteryService")
-	local all = F("ScrollWeapon") ~= "Equipped"
-	for _, typeName in ipairs(masteryTypeList(all)) do
-		if masteryScrollCount("MasteryDoubleScroll") == 0 then break end
-		pcall(function() MSvc:UseDouble(typeName):await() end)
-		task.wait(0.3)
-	end
+	pcall(function() MSvc:UseDouble():await() end)
 end
 local function upgradeMasterySkills()
 	local d = Data() if not d then return end
@@ -903,12 +900,19 @@ local function upgradeMasterySkills()
 		local limit = F("MasteryGoldLimit") or 100000
 		if (d.Gold or 0) <= limit then return end
 	end
+	if not WeaponSkills then return end
 	local MSvc = Knit.GetService("MasteryService")
-	local skillType = F("MasterySkillType") or "Passive"
+	local optionMap = { Passive = 1, Cooldown = 2, Special = 3 }
+	local optionIdx = optionMap[F("MasterySkillType") or "Passive"] or 1
 	local all = F("ScrollWeapon") ~= "Equipped"
 	for _, typeName in ipairs(masteryTypeList(all)) do
-		pcall(function() MSvc:UpgradeSkill(typeName, skillType):await() end)
-		task.wait(0.3)
+		local skills = WeaponSkills.Get(typeName)
+		if skills then
+			for _, skill in ipairs(skills) do
+				pcall(function() MSvc:UpgradeSkill(typeName, skill.Id, optionIdx):await() end)
+				task.wait(0.3)
+			end
+		end
 	end
 end
 
