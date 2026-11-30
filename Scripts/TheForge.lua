@@ -1424,7 +1424,7 @@ Flags = Window.Flags
 Hub.Window = Window
 local function notify(title, content, kind) Window:Notify({ Title = title, Content = content, Type = kind, Duration = 4 }) end
 
-local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop" }
+local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop", "AutoBreakMold" }
 
 -- Farm tab ------------------------------------------------------------
 local Farm = Window:CreateTab({ Name = "Farm", Desc = "Mining, combat, forge, selling, potions", Icon = "pickaxe" })
@@ -1529,6 +1529,7 @@ end })
 local FBox = ForgePage:CreateGroupbox({ Name = "Auto forge", Side = "Left", Icon = "flame" })
 FBox:CreateToggle({ Name = "Auto forge", Desc = "Repeats the recipe while you have the ores.", Flag = "AutoForge", CurrentValue = false })
 FBox:CreateToggle({ Name = "Perfect melt, pour and hammer", Desc = "Also applies when you forge by hand.", Flag = "PerfectForge", CurrentValue = true, Callback = function(on) setPerfect(on) end })
+FBox:CreateToggle({ Name = "Auto break mold", Desc = "Clicks the mold ClickDetector when it appears. Works when forging manually too.", Flag = "AutoBreakMold", CurrentValue = true })
 FBox:CreateDropdown({ Name = "Item type", Desc = "Golems need at least 10 ores.", Options = { "Weapon", "Armor", "Golem" }, CurrentOption = "Weapon", AllowNone = false, Flag = "ForgeType" })
 FBox:CreateToggle({ Name = "Fast forge (gamepass)", Flag = "FastForge", CurrentValue = false })
 FBox:CreateButton({ Name = "Forge once", Icon = "hammer", Callback = function() task.spawn(function() local ok, msg = forgeOnce() notify("Forge", msg, ok and "Success" or "Warning") end) end })
@@ -2107,6 +2108,18 @@ task.spawn(function()
 		task.wait(5)
 	end
 end)
+conn(workspace.Debris.ChildAdded:Connect(function(v)
+	if not F("AutoBreakMold") then return end
+	task.wait(0.05)
+	if not v:IsA("Model") then return end
+	local cd = v:FindFirstChild("ClickDetector")
+	if not cd then return end
+	for _ = 1, 3 do
+		if not v.Parent then break end
+		pcall(firesignal, cd.MouseClick, LP)
+		task.wait(0.35)
+	end
+end))
 task.spawn(function()
 	while Hub.Running do
 		pcall(updateEspList)
