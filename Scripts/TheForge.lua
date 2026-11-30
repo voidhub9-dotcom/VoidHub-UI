@@ -1,6 +1,3 @@
--- The Forge hub (VoidHub UI). Game: The Forge, GameId 7671049560.
--- Remote paths and flows were recovered live on PlaceVersion 445 (Island 1, Stonewake's Cross).
-
 if getgenv().ForgeHub and getgenv().ForgeHub.Unload then pcall(getgenv().ForgeHub.Unload) end
 
 local Players = game:GetService("Players")
@@ -918,9 +915,6 @@ local function goIsland(name)
 	if not name or name == currentIsland() then return false end
 	if not F("QuestTravel") then return false end
 	qlog("Travelling to " .. name)
-	if queue_on_teleport and F("QuestReload") ~= false then
-		pcall(queue_on_teleport, 'task.wait(8) loadstring(game:HttpGet("https://raw.githubusercontent.com/voidhub9-dotcom/VoidHub-UI/claude/admiring-brown-dzzpni/Scripts/TheForge.lua"))()')
-	end
 	invoke("PortalService", "TeleportToIsland", name)
 	task.wait(20)
 	return true
