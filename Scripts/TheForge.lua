@@ -546,6 +546,25 @@ local function sellGear()
 	return gained > 0, ("+%d gold for %d gear"):format(math.floor(gained), n)
 end
 
+local function buildGolemBasket()
+	local d = Data() if not d then return {}, 0 end
+	local maxQ = F("GolemMaxQuality") or 80
+	local favs = d.Favorites or {}
+	local basket, n = {}, 0
+	for _, g in ipairs(d.Golems or {}) do
+		if g.GUID and (g.Quality or 0) <= maxQ and not favs[g.GUID] then
+			table.insert(basket, g.GUID) n += 1
+		end
+	end
+	return basket, n
+end
+local function recycleGolems()
+	local basket, n = buildGolemBasket()
+	if n == 0 then return false, "No golems match" end
+	local ok, err = pcall(function() invoke("GolemService", "RecycleMany", basket):await() end)
+	if not ok then return false, tostring(err) end
+	return true, ("Recycled %d golems"):format(n)
+end
 local lastSell = 0
 local function sellDue()
 	if not F("AutoSell") then return false end
@@ -1598,6 +1617,19 @@ GearBox:CreateStatusList({ Name = "Will sell", MaxRows = 6, EmptyText = "Nothing
 	return rows
 end })
 GearBox:CreateButton({ Name = "Sell gear now", Style = "Primary", Callback = function() task.spawn(function() local ok, msg = sellGear() notify("Gear", msg, ok and "Success" or "Warning") end) end })
+
+local GolemSellBox = SellPage:CreateGroupbox({ Name = "Golem recycle", Side = "Left", Icon = "golem" })
+GolemSellBox:CreateToggle({ Name = "Auto recycle golems", Desc = "Never recycles favorited golems.", Flag = "AutoRecycleGolems", CurrentValue = false })
+GolemSellBox:CreateSlider({ Name = "Recycle at or below quality", Range = { 0, 100 }, Increment = 1, CurrentValue = 80, Flag = "GolemMaxQuality" })
+GolemSellBox:CreateStatusList({ Name = "Will recycle", MaxRows = 5, EmptyText = "Nothing matches", Update = function()
+	local rows, d = {}, Data()
+	local b = buildGolemBasket()
+	local bset = {}
+	for _, guid in ipairs(b) do bset[guid] = true end
+	for _, g in ipairs(d and d.Golems or {}) do if bset[g.GUID] then table.insert(rows, { Text = tostring(g.Ore), Value = ("Q%.0f %s"):format(g.Quality or 0, tostring(g.Rarity)) }) end end
+	return rows
+end })
+GolemSellBox:CreateButton({ Name = "Recycle golems now", Style = "Primary", Callback = function() task.spawn(function() local ok, msg = recycleGolems() notify("Golems", msg, ok and "Success" or "Warning") end) end })
 
 local ShopBox = SellPage:CreateGroupbox({ Name = "Shop", Side = "Right", Icon = "store" })
 local shopItems = {}
