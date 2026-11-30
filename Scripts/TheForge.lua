@@ -828,6 +828,76 @@ local function staffInServer()
 	for _, p in ipairs(Players:GetPlayers()) do if p ~= LP and isStaff(p) then return p end end
 end
 
+-- ============================================================ Mastery
+local MasteryStatic = pcall(function()
+	MasteryStatic = require(RS.Shared.Data:FindFirstChild("WeaponMastery") or RS.Shared.Data:FindFirstChild("Mastery"))
+end) and MasteryStatic or nil
+local function claimMasteryMilestones()
+	local d = Data() if not d then return end
+	local mastery = d.WeaponMastery if not mastery then return end
+	local MSvc = Knit.GetService("MasteryService")
+	local thresholds = MasteryStatic and MasteryStatic.Thresholds or {}
+	for typeName, typeData in pairs(mastery.Types) do
+		local xp = typeData.XP or 0
+		local claimed = typeData.Claimed or 0
+		local maxClaim = 0
+		for i, threshold in ipairs(thresholds) do
+			if xp >= threshold then maxClaim = i end
+		end
+		for i = claimed + 1, maxClaim do
+			pcall(function() MSvc:Claim(typeName, i):await() end)
+			task.wait(0.3)
+		end
+	end
+end
+local function useDoubleXPScroll()
+	local d = Data() if not d then return end
+	local mastery = d.WeaponMastery if not mastery then return end
+	local MSvc = Knit.GetService("MasteryService")
+	local scrolls = d.Inventory and d.Inventory.Scrolls or {}
+	for _, scroll in ipairs(scrolls) do
+		if scroll.Type == "Double" or tostring(scroll.Type):find("Double") then
+			pcall(function() MSvc:UseDouble(scroll.Id or scroll.GUID):await() end)
+			task.wait(0.3)
+		end
+	end
+end
+
+-- ============================================================ Raid Shop
+local function raidShopRevealAll()
+	local RSvc = Knit.GetService("RaidShopService")
+	local d = Data() if not d then return end
+	local shop = d.RaidShop or {}
+	for slotId, slot in pairs(shop) do
+		if not slot.Revealed then
+			pcall(function() RSvc:Reveal(slotId):await() end)
+			task.wait(0.3)
+		end
+	end
+end
+local function raidShopBuyAll()
+	local RSvc = Knit.GetService("RaidShopService")
+	local d = Data() if not d then return end
+	local shop = d.RaidShop or {}
+	for slotId, slot in pairs(shop) do
+		if slot.Revealed and not slot.Bought then
+			pcall(function() RSvc:Buy(slotId):await() end)
+			task.wait(0.3)
+		end
+	end
+end
+local function raidShopBuyRecipes()
+	local RSvc = Knit.GetService("RaidShopService")
+	local d = Data() if not d then return end
+	local recipes = d.RaidShopRecipes or {}
+	for recipeId, bought in pairs(recipes) do
+		if not bought then
+			pcall(function() RSvc:BuyRecipe(recipeId):await() end)
+			task.wait(0.3)
+		end
+	end
+end
+
 -- ============================================================ Weapon Skills
 local function weaponSkillStep()
 	if not alive() then return end
@@ -843,44 +913,9 @@ local function weaponSkillStep()
 	end
 end
 
-local function claimMasteryMilestones()
-	local MSvc = Knit.GetService("MasteryService")
-	local d = Data() if not d then return 0 end
-	local count = 0
-	local masteryData = d.Mastery or d.WeaponMastery
-	if not masteryData then return 0 end
-	for _, wd in pairs(masteryData) do
-		for i, m in ipairs(type(wd) == "table" and (wd.Milestones or {}) or {}) do
-			if m.Claimable and not m.Claimed then
-				pcall(function() MSvc:Claim(i):await() end)
-				count += 1 task.wait(0.3)
-			end
-		end
-	end
-	return count
-end
-
--- ============================================================ Raid Shop
-local function raidShopReveal()
-	local RSvc = Knit.GetService("RaidShopService")
-	pcall(function() RSvc:Reveal("All"):await() end)
-end
 local function raidShopReroll()
 	local RSvc = Knit.GetService("RaidShopService")
 	pcall(function() RSvc:Reroll():await() end)
-end
-local function raidShopBuyAll()
-	local RSvc = Knit.GetService("RaidShopService")
-	local ok, _, items = pcall(function() return Knit.GetService("RaidShopService"):GetState():await() end)
-	if not ok or type(items) ~= "table" then return end
-	local bought = 0
-	for _, item in ipairs(items.Items or items or {}) do
-		if item and item.Id then
-			pcall(function() RSvc:Buy(item.Id):await() end)
-			bought += 1 task.wait(0.4)
-		end
-	end
-	return bought
 end
 
 -- ============================================================ Brain
@@ -1083,6 +1118,11 @@ local function brain()
 				local _, n = buildGearBasket()
 				if n >= (F("GearSellAt") or 3) then local _, msg = sellGear() Hub.LastGear = msg return end
 			end
+			if F("AutoRecycleGolems") then
+				local _, n = buildGolemBasket()
+				if n >= 1 then pcall(recycleGolems) return end
+			end
+			if F("AutoClaimMastery") then pcall(claimMasteryMilestones) end
 			if F("AutoForge") and recipeReady() then local _, msg = forgeOnce() Hub.LastForge = msg return end
 			if F("AbyssCollect") and Hub.DropQueue and #Hub.DropQueue > 0 then
 				local pos = table.remove(Hub.DropQueue, 1)
@@ -1443,7 +1483,7 @@ Flags = Window.Flags
 Hub.Window = Window
 local function notify(title, content, kind) Window:Notify({ Title = title, Content = content, Type = kind, Duration = 4 }) end
 
-local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop", "AutoBreakMold" }
+local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop", "AutoBreakMold", "AutoClaimMastery", "AutoRecycleGolems" }
 
 -- Farm tab ------------------------------------------------------------
 local Farm = Window:CreateTab({ Name = "Farm", Desc = "Mining, combat, forge, selling, potions", Icon = "pickaxe" })
@@ -1526,23 +1566,48 @@ SkillBox:CreateButton({ Name = "Use Z skill now", Callback = function() task.spa
 SkillBox:CreateButton({ Name = "Use X skill now", Callback = function() task.spawn(function() pcall(function() local W = Knit.GetService("WeaponSkillService") W:Begin("B"):await() W:Release("B"):await() end) end) end })
 
 local MasteryBox = CombatPage:CreateGroupbox({ Name = "Weapon mastery", Side = "Right", Icon = "star" })
-MasteryBox:CreateButton({ Name = "Claim all milestones", Style = "Primary", Callback = function()
+MasteryBox:CreateToggle({ Name = "Auto claim milestones", Flag = "AutoClaimMastery", CurrentValue = false })
+MasteryBox:CreateButton({ Name = "Claim all milestones now", Style = "Primary", Callback = function()
 	task.spawn(function()
-		local n = claimMasteryMilestones()
-		notify("Mastery", ("Claimed %d milestones"):format(n), n > 0 and "Success" or "Warning")
+		claimMasteryMilestones()
+		notify("Mastery", "Milestones claimed", "Success")
 	end)
 end })
-MasteryBox:CreateStatusList({ Name = "Mastery data", MaxRows = 6, EmptyText = "No mastery data", Update = function()
+MasteryBox:CreateButton({ Name = "Use double XP scrolls now", Callback = function()
+	task.spawn(function()
+		useDoubleXPScroll()
+		notify("Mastery", "Double XP scrolls used", "Success")
+	end)
+end })
+MasteryBox:CreateStatusList({ Name = "Mastery XP", MaxRows = 6, EmptyText = "No mastery data", Update = function()
 	local rows, d = {}, Data()
-	local md = d and (d.Mastery or d.WeaponMastery)
-	if not md then return rows end
-	for k, v in pairs(md) do
-		if type(v) == "table" then
-			local xp = v.XP or v.Xp or 0
-			table.insert(rows, { Text = tostring(k), Value = ("XP: %d"):format(xp) })
-		end
+	local md = d and d.WeaponMastery
+	if not md or not md.Types then return rows end
+	local thresholds = MasteryStatic and MasteryStatic.Thresholds or {}
+	for typeName, typeData in pairs(md.Types) do
+		local xp = typeData.XP or 0
+		local claimed = typeData.Claimed or 0
+		local maxClaim = 0
+		for i, t in ipairs(thresholds) do if xp >= t then maxClaim = i end end
+		local unclaimed = maxClaim - claimed
+		table.insert(rows, { Text = typeName, Value = ("XP:%d +%d"):format(xp, unclaimed) })
 	end
+	table.sort(rows, function(a,b) return a.Text < b.Text end)
 	return rows
+end })
+
+local RaidShopBox = CombatPage:CreateGroupbox({ Name = "Raid shop", Side = "Right", Icon = "store" })
+RaidShopBox:CreateButton({ Name = "Reveal all draws", Style = "Primary", Callback = function()
+	task.spawn(function() raidShopRevealAll() notify("Raid Shop", "Revealed all draws", "Success") end)
+end })
+RaidShopBox:CreateButton({ Name = "Buy all revealed", Callback = function()
+	task.spawn(function() raidShopBuyAll() notify("Raid Shop", "Bought all", "Success") end)
+end })
+RaidShopBox:CreateButton({ Name = "Buy recipes", Callback = function()
+	task.spawn(function() raidShopBuyRecipes() notify("Raid Shop", "Bought recipes", "Success") end)
+end })
+RaidShopBox:CreateButton({ Name = "Reroll draws", Style = "Danger", Callback = function()
+	task.spawn(function() raidShopReroll() notify("Raid Shop", "Rerolled", "Success") end)
 end })
 
 local FBox = ForgePage:CreateGroupbox({ Name = "Auto forge", Side = "Left", Icon = "flame" })
