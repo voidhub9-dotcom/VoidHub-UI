@@ -626,7 +626,7 @@ end
 local FC = Knit.GetController("ForgeController")
 local ForgeMods = RS.Controllers.ForgeController
 local Mini = { Melt = require(ForgeMods.MeltMinigame), Pour = require(ForgeMods.PourMinigame), Hammer = require(ForgeMods.HammerMinigame), Golem = require(ForgeMods.GolemMinigame) }
-local MiniOrig = { Melt = Mini.Melt.Start, Pour = Mini.Pour.Start, Note = Mini.Hammer.CreateNote, Mould = Mini.Golem.Mould }
+local MiniOrig = { Melt = Mini.Melt.Start, Pour = Mini.Pour.Start, Note = Mini.Hammer.CreateNote, Mould = Mini.Golem.Mould, Awaken = Mini.Golem.Awaken }
 -- Golem Build grades each strike through a local "timingNote" upvalue; accuracy is computed client-side
 local golemNoteIdx
 pcall(function()
@@ -645,9 +645,10 @@ local function setPerfect(on)
 		Mini.Pour.Start = function(_, data) waitUntil(data.StartTime + data.RequiredTime + 0.05) return workspace:GetServerTimeNow() end
 		Mini.Hammer.CreateNote = function(_, data) task.wait(data.Lifetime * 25 / 44) end
 		Mini.Golem.Mould = function() task.wait(3) return 1 end
+		Mini.Golem.Awaken = function() task.wait(0.3) end
 		if golemNoteIdx then pcall(debug.setupvalue, Mini.Golem.Build, golemNoteIdx, function(_, life) task.wait(life * 25 / 44) return "Perfect" end) end
 	else
-		Mini.Melt.Start, Mini.Pour.Start, Mini.Hammer.CreateNote, Mini.Golem.Mould = MiniOrig.Melt, MiniOrig.Pour, MiniOrig.Note, MiniOrig.Mould
+		Mini.Melt.Start, Mini.Pour.Start, Mini.Hammer.CreateNote, Mini.Golem.Mould, Mini.Golem.Awaken = MiniOrig.Melt, MiniOrig.Pour, MiniOrig.Note, MiniOrig.Mould, MiniOrig.Awaken
 		if golemNoteIdx then pcall(debug.setupvalue, Mini.Golem.Build, golemNoteIdx, MiniOrig.GolemNote) end
 	end
 end
@@ -709,22 +710,19 @@ local function forgeOnce()
 	t0 = tick()
 	while Hub.Running and tick() - t0 < 150 do
 		if FC.Sequence == "Hammer" then
-			-- the minigame only listens ~1.8 s after the mold spawns and ignores clicks past 3, so keep clicking
-			for _, mold in ipairs(workspace.Debris:GetChildren()) do
-				local cd = mold.Name == "Mold" and mold:FindFirstChildWhichIsA("ClickDetector", true)
-				if cd then pcall(firesignal, cd.MouseClick, LP) clicked = true end
+			local mold, t1 = nil, tick()
+			while not mold and tick() - t1 < 3 and FC.Sequence == "Hammer" do
+				for _, v in ipairs(workspace.Debris:GetChildren()) do
+					if v:IsA("Model") and v:FindFirstChild("ClickDetector") then mold = v break end
+				end
+				if not mold then task.wait(0.1) end
 			end
-			task.wait(0.3)
-		end
-		if FC.Sequence == "Water" and F("ForgeType") == "Golem" then
-			-- Awaken waits for taps on the screen
-			local vim = game:GetService("VirtualInputManager")
-			local vp = workspace.CurrentCamera.ViewportSize
-			pcall(function()
-				vim:SendMouseButtonEvent(vp.X / 2, vp.Y / 2, 0, true, game, 0) task.wait(0.05)
-				vim:SendMouseButtonEvent(vp.X / 2, vp.Y / 2, 0, false, game, 0)
-			end)
-			task.wait(0.1)
+			if mold then
+				local cd = mold:FindFirstChild("ClickDetector")
+				if cd then for _ = 1, 3 do pcall(firesignal, cd.MouseClick, LP) task.wait(0.35) end end
+			end
+			clicked = true
+			task.wait(0.5)
 		end
 		if FC.Sequence == "Showcase" then task.wait(F("ForgeType") == "Golem" and 4 or 2.5) break end
 		if FC.Sequence == "OreSelect" and tick() - t0 > 15 then break end
@@ -797,6 +795,61 @@ local function isStaff(p)
 end
 local function staffInServer()
 	for _, p in ipairs(Players:GetPlayers()) do if p ~= LP and isStaff(p) then return p end end
+end
+
+-- ============================================================ Weapon Skills
+local function weaponSkillStep()
+	if not alive() then return end
+	local now = workspace:GetServerTimeNow()
+	local WSvc = Knit.GetService("WeaponSkillService")
+	if F("AutoSkillZ") then
+		local ready = LP:GetAttribute("SkillReadyAt_A") or 0
+		if now >= ready then pcall(function() WSvc:Begin("A"):await() WSvc:Release("A"):await() end) end
+	end
+	if F("AutoSkillX") then
+		local ready = LP:GetAttribute("SkillReadyAt_B") or 0
+		if now >= ready then pcall(function() WSvc:Begin("B"):await() WSvc:Release("B"):await() end) end
+	end
+end
+
+local function claimMasteryMilestones()
+	local MSvc = Knit.GetService("MasteryService")
+	local d = Data() if not d then return 0 end
+	local count = 0
+	local masteryData = d.Mastery or d.WeaponMastery
+	if not masteryData then return 0 end
+	for _, wd in pairs(masteryData) do
+		for i, m in ipairs(type(wd) == "table" and (wd.Milestones or {}) or {}) do
+			if m.Claimable and not m.Claimed then
+				pcall(function() MSvc:Claim(i):await() end)
+				count += 1 task.wait(0.3)
+			end
+		end
+	end
+	return count
+end
+
+-- ============================================================ Raid Shop
+local function raidShopReveal()
+	local RSvc = Knit.GetService("RaidShopService")
+	pcall(function() RSvc:Reveal("All"):await() end)
+end
+local function raidShopReroll()
+	local RSvc = Knit.GetService("RaidShopService")
+	pcall(function() RSvc:Reroll():await() end)
+end
+local function raidShopBuyAll()
+	local RSvc = Knit.GetService("RaidShopService")
+	local ok, _, items = pcall(function() return Knit.GetService("RaidShopService"):GetState():await() end)
+	if not ok or type(items) ~= "table" then return end
+	local bought = 0
+	for _, item in ipairs(items.Items or items or {}) do
+		if item and item.Id then
+			pcall(function() RSvc:Buy(item.Id):await() end)
+			bought += 1 task.wait(0.4)
+		end
+	end
+	return bought
 end
 
 -- ============================================================ Brain
@@ -1359,7 +1412,7 @@ Flags = Window.Flags
 Hub.Window = Window
 local function notify(title, content, kind) Window:Notify({ Title = title, Content = content, Type = kind, Duration = 4 }) end
 
-local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump" }
+local AutoToggles = { "AbyssFarm", "RaidFarm", "AbyssPick", "RaidRetry", "AutoChests", "HuntGoblin", "AutoQuest", "AutoSellGear", "AutoClaim", "AutoMine", "MobFarm", "AutoForge", "AutoSell", "AutoBuy", "AutoPotions", "AutoHealthPotion", "Fly", "Noclip", "WalkSpeedOn", "JumpPowerOn", "InfJump", "AutoSkillZ", "AutoSkillX", "AutoServerHop" }
 
 -- Farm tab ------------------------------------------------------------
 local Farm = Window:CreateTab({ Name = "Farm", Desc = "Mining, combat, forge, selling, potions", Icon = "pickaxe" })
@@ -1434,6 +1487,32 @@ DefBox:CreateToggle({ Name = "Retreat on low health", Flag = "RetreatEnabled", C
 DefBox:CreateSlider({ Name = "Retreat below", Range = { 5, 90 }, Increment = 1, CurrentValue = 55, Suffix = "%", Desc = "Some late-island mobs hit for 80%+ HP in one swing; keep this high if your gear is low.", Flag = "RetreatAt" })
 DefBox:CreateSlider({ Name = "Resume at", Range = { 20, 100 }, Increment = 1, CurrentValue = 80, Suffix = "%", Flag = "ResumeAt" })
 DefBox:CreateSlider({ Name = "Retreat height", Range = { 20, 200 }, Increment = 5, CurrentValue = 60, Flag = "RetreatHeight" })
+
+local SkillBox = CombatPage:CreateGroupbox({ Name = "Weapon skills", Side = "Left", Icon = "zap" })
+SkillBox:CreateToggle({ Name = "Auto use Z skill (slot A)", Flag = "AutoSkillZ", CurrentValue = false })
+SkillBox:CreateToggle({ Name = "Auto use X skill (slot B)", Flag = "AutoSkillX", CurrentValue = false })
+SkillBox:CreateButton({ Name = "Use Z skill now", Callback = function() task.spawn(function() pcall(function() local W = Knit.GetService("WeaponSkillService") W:Begin("A"):await() W:Release("A"):await() end) end) end })
+SkillBox:CreateButton({ Name = "Use X skill now", Callback = function() task.spawn(function() pcall(function() local W = Knit.GetService("WeaponSkillService") W:Begin("B"):await() W:Release("B"):await() end) end) end })
+
+local MasteryBox = CombatPage:CreateGroupbox({ Name = "Weapon mastery", Side = "Right", Icon = "star" })
+MasteryBox:CreateButton({ Name = "Claim all milestones", Style = "Primary", Callback = function()
+	task.spawn(function()
+		local n = claimMasteryMilestones()
+		notify("Mastery", ("Claimed %d milestones"):format(n), n > 0 and "Success" or "Warning")
+	end)
+end })
+MasteryBox:CreateStatusList({ Name = "Mastery data", MaxRows = 6, EmptyText = "No mastery data", Update = function()
+	local rows, d = {}, Data()
+	local md = d and (d.Mastery or d.WeaponMastery)
+	if not md then return rows end
+	for k, v in pairs(md) do
+		if type(v) == "table" then
+			local xp = v.XP or v.Xp or 0
+			table.insert(rows, { Text = tostring(k), Value = ("XP: %d"):format(xp) })
+		end
+	end
+	return rows
+end })
 
 local FBox = ForgePage:CreateGroupbox({ Name = "Auto forge", Side = "Left", Icon = "flame" })
 FBox:CreateToggle({ Name = "Auto forge", Desc = "Repeats the recipe while you have the ores.", Flag = "AutoForge", CurrentValue = false })
@@ -1644,6 +1723,17 @@ do
 	end)
 	RB:CreateToggle({ Name = "Webhook on raid end", Flag = "WebhookRaid", CurrentValue = false })
 
+	local RSBox = RaidPage:CreateGroupbox({ Name = "Raid shop", Side = "Right", Icon = "store" })
+	RSBox:CreateButton({ Name = "Reveal all items", Style = "Primary", Callback = function()
+		task.spawn(function() raidShopReveal() elog("Raid shop: revealed all") end)
+	end })
+	RSBox:CreateButton({ Name = "Buy all items", Callback = function()
+		task.spawn(function() local n = raidShopBuyAll() elog("Raid shop: bought " .. tostring(n or 0) .. " items") end)
+	end })
+	RSBox:CreateButton({ Name = "Reroll shop", Style = "Danger", Callback = function()
+		task.spawn(function() raidShopReroll() elog("Raid shop: rerolled") end)
+	end })
+
 	-- World events, chests, goblin
 	local WB = WorldPage:CreateGroupbox({ Name = "World events", Side = "Left", Icon = "globe" })
 	WB:CreateToggle({ Name = "Notify on world events", Flag = "WorldNotify", CurrentValue = true })
@@ -1751,6 +1841,8 @@ ServerBox:CreateButton({ Name = "Rejoin", Callback = function() Window:Rejoin() 
 ServerBox:CreateButton({ Name = "Server hop", Callback = function() Window:ServerHop() end })
 ServerBox:CreateButton({ Name = "Smallest server", Callback = function() Window:JoinLowestServer() end })
 ServerBox:CreateToggle({ Name = "Auto rejoin on disconnect", Flag = "AutoRejoin", CurrentValue = false })
+ServerBox:CreateToggle({ Name = "Auto server hop timer", Desc = "Hops to a new server on the interval below.", Flag = "AutoServerHop", CurrentValue = false })
+ServerBox:CreateSlider({ Name = "Hop interval", Range = { 300, 7200 }, Increment = 60, CurrentValue = 1800, Suffix = " s", Flag = "ServerHopInterval" })
 
 local TBox = TravelPage:CreateGroupbox({ Name = "Locations", Side = "Left", Icon = "map-pin" })
 local function locationNames()
@@ -1891,7 +1983,6 @@ do
 	QB:CreateToggle({ Name = "Turn in finished quests", Flag = "QuestTurnIn", CurrentValue = true })
 	QB:CreateToggle({ Name = "Forge for forge quests", Desc = "Uses your biggest ore stack.", Flag = "QuestForge", CurrentValue = false })
 	QB:CreateToggle({ Name = "Travel to the quest's island", Flag = "QuestTravel", CurrentValue = false })
-	QB:CreateToggle({ Name = "Reload hub after travel", Desc = "Uses queue_on_teleport; enable autoload in Settings.", Flag = "QuestReload", CurrentValue = true })
 	local names = {}
 	for k in pairs(Data() and Data().Quests or {}) do names[#names + 1] = k end
 	table.sort(names)
@@ -1988,6 +2079,22 @@ SetPage:CreateThemeManager({ Side = "Right" })
 
 -- ============================================================ Loops
 task.spawn(brain)
+task.spawn(function()
+	while Hub.Running do
+		if F("AutoSkillZ") or F("AutoSkillX") then pcall(weaponSkillStep) end
+		task.wait(0.5)
+	end
+end)
+task.spawn(function()
+	local lastHop = tick()
+	while Hub.Running do
+		if F("AutoServerHop") and tick() - lastHop >= (F("ServerHopInterval") or 1800) then
+			lastHop = tick()
+			Window:ServerHop()
+		end
+		task.wait(5)
+	end
+end)
 task.spawn(function()
 	while Hub.Running do
 		pcall(updateEspList)
